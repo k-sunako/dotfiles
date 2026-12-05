@@ -638,6 +638,13 @@ dired バッファでディレクトリ移動で新規バッファを作成し�
     (setq make-backup-files nil)
     ;;; .#* とかのバックアップファイルを作らない
     (setq auto-save-default nil)
+
+      ;; Emacs のロックファイルをプロジェクト外に置く
+      (let ((lock-dir (file-name-as-directory
+                       (expand-file-name "lockfiles" user-emacs-directory))))
+        (make-directory lock-dir t)
+        (setq lock-file-name-transforms
+              `(("\\`/.*/\\([^/]+\\)\\'" ,(concat lock-dir "\\1") t))))
   #+END_SRC
 
 * サーバ起動
@@ -2205,6 +2212,27 @@ org-mode の latex エクスポートの設定.
 #+begin_src emacs-lisp
   ;(load (expand-file-name "~/.roswell/helper.el"))
   (setq inferior-lisp-program "/usr/bin/sbcl")
+  (use-package sly
+    :straight t
+    :commands (sly sly-connect)
+    :init
+    ;; この環境にインストールされている SBCL を使う。
+    (setq inferior-lisp-program "/usr/bin/sbcl"
+          sly-default-lisp 'sbcl
+          sly-lisp-implementations
+          '((sbcl ("/usr/bin/sbcl")
+                  :coding-system utf-8-unix))))
+
+
+  (setq inferior-lisp-program "/usr/bin/sbcl"
+        sly-default-lisp 'sbcl
+        sly-lisp-implementations
+        '((sbcl ("/usr/bin/sbcl")
+                :coding-system utf-8-unix)
+          (vend-sbcl ("vend" "repl" "sbcl")
+                     :coding-system utf-8-unix)))
+
+  (require 'ob-lisp)
   (use-package sly-overlay
     :straight (:host sourcehut :repo "fosskers/sly-overlay"))
 #+end_src
