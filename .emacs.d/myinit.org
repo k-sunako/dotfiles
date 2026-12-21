@@ -1,4 +1,4 @@
-
+0
 #+begin_src emacs-lisp
   ;; -*- lexical-binding: t; -*-
 #+end_src
@@ -2178,7 +2178,7 @@ org-mode の latex エクスポートの設定.
     (setq lsp-enable-xref t)
 
     ;; linter framework として flycheck を使う
-    (setq lsp-diagnostics-provider :flycheck)
+    ;(setq lsp-diagnostics-provider :flycheck)
 
     ;; ミニバッファでの関数情報表示
     (setq lsp-eldoc-enable-hover t)
@@ -2483,6 +2483,28 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
   (use-package web-mode
     :straight t
     :mode ("\\.blade\\.php\\'" . web-mode))
+#+end_src
+
+
+** CSharp
+
+#+begin_src emacs-lisp
+  (use-package csharp-mode
+    :straight t
+    :mode "\\.cs\\'"
+    :hook ((csharp-mode csharp-ts-mode) . lsp-deferred))
+
+  ;; AXAML (AvaloniaのUI定義ファイル) は XML ベースなので nxml-mode に割り当てる
+  (add-to-list 'auto-mode-alist '("\\.axaml\\'" . nxml-mode))
+
+  ;; 1. OmniSharp (クライアント名: csharp) を無効化する
+  (add-to-list 'lsp-disabled-clients 'csharp)
+
+  ;; 2. csharp-ls のパスを正しく指定する
+  ;; (※ csharp-ls は lsp-csharp-ls-server-path を使うか、PATHが通っていれば自動で呼ばれます)
+  (setq lsp-csharp-ls-server-path (expand-file-name "~/.dotnet/tools/csharp-ls"))
+
+  (setq lsp-diagnostics-provider :flymake)
 #+end_src
 
 ** Haskell
