@@ -2497,8 +2497,10 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
   ;; AXAML (AvaloniaのUI定義ファイル) は XML ベースなので nxml-mode に割り当てる
   (add-to-list 'auto-mode-alist '("\\.axaml\\'" . nxml-mode))
 
-  ;; 1. OmniSharp (クライアント名: csharp) を無効化する
-  (add-to-list 'lsp-disabled-clients 'csharp)
+  ;; 1. OmniSharp (クライアント名: csharp) を無効化する。
+  ;; lsp-mode は遅延ロードされるため、変数の定義後に設定する。
+  (with-eval-after-load 'lsp-mode
+    (add-to-list 'lsp-disabled-clients 'csharp))
 
   ;; 2. csharp-ls のパスを正しく指定する
   ;; (※ csharp-ls は lsp-csharp-ls-server-path を使うか、PATHが通っていれば自動で呼ばれます)
