@@ -422,7 +422,7 @@ Google翻訳をemacsで使えるように.
     ;; Find the theme files and the shared almighty-palette.el.
     (add-to-list 'custom-theme-load-path theme-dir)
     (add-to-list 'load-path theme-dir))
-  (load-theme 'almighty-lisp-x-moon)
+  (load-theme 'almighty-mikasa-moon)
 
   ;; (let* ((candidates '(
   ;;                      "Cica" "NasuM" "Ricty"
@@ -3219,6 +3219,47 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
 #+end_src
 
 ** 自作関数
+
+#+begin_src emacs-lisp
+(defun taskchute--gh-https-helper-configured-p ()
+  "Return non-nil if gh is registered as Git's github.com HTTPS helper."
+  (let ((git (executable-find "git"))
+        (buffer (generate-new-buffer " *taskchute-gh-helper-check*")))
+    (unwind-protect
+        (and git
+             (eq 0
+                 (call-process
+                  git nil buffer nil
+                  "config" "--global" "--get-all"
+                  "credential.https://github.com.helper"))
+             (with-current-buffer buffer
+               (goto-char (point-min))
+               (re-search-forward "gh auth git-credential" nil t)))
+      (when (buffer-live-p buffer)
+        (kill-buffer buffer)))))
+
+(defvar taskchute--gh-https-helper-ready-p nil
+  "Whether GitHub's HTTPS credential helper is configured.")
+(setq taskchute--gh-https-helper-ready-p
+      (taskchute--gh-https-helper-configured-p))
+
+(unless taskchute--gh-https-helper-ready-p
+  (display-warning
+   'taskchute
+   "GitHub HTTPS用の認証ヘルパーが未設定です。`gh auth setup-git --hostname github.com` を実行してください。"
+   :warning))
+
+(when taskchute--gh-https-helper-ready-p
+  (use-package taskchute
+    :if taskchute--gh-https-helper-ready-p
+    :straight (taskchute
+               :type git
+               :host github
+               :repo "k-sunako/taskchute-emacs"
+               :branch "main"
+               :files ("*.el" "README.org"))
+    :commands (taskchute-today taskchute-routines)))
+#+end_src
 
 #+begin_src emacs-lisp
   (defun ks-open-blog-entry ()
