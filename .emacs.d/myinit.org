@@ -482,6 +482,8 @@ Window毎に数字が表示され移動できるようになる。ホームポ�
   (use-package ace-window
     :straight t
     :bind (("C-t" . ace-window))
+    :init
+    (setq aw-scope 'frame)
     :config
     (setq aw-keys '(?a ?s ?d ?f ?j ?k ?l)))
 
