@@ -514,6 +514,7 @@ Window毎に数字が表示され移動できるようになる。ホームポ�
     ;; ポップアップ対象にするバッファ名・メジャーモードを指定
     (setq popper-reference-buffers
           '("\\*Messages\\*"
+            "\\*TaskChute Today\\*"
             "Output\\*$"
             "\\*Async Shell Command\\*"
             help-mode
