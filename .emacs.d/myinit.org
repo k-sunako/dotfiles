@@ -2695,6 +2695,39 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
     :straight t)
 #+END_SRC
 
+* gptel
+
+#+begin_src emacs-lisp
+  (load "~/myspace/Secret/dotfiles-secret/google-api.el")
+
+  (use-package gptel
+    :straight t
+    :bind (("C-c g"   . gptel)
+           ("C-c RET" . gptel-send))
+    :config
+    ;; 1. Gemini バックエンドの作成と設定
+    (setq gptel-backend
+          (gptel-make-gemini "Gemini"
+            :key gemini-api-key
+            :stream t
+            ;; gemini-3.5-flash-lite に変更
+            :models '(gemini-3.5-flash-lite)))
+
+    ;; 2. デフォルトのモデルも変更
+    (setq gptel-default-mode 'org-mode
+          gptel-model 'gemini-3.5-flash-lite)
+
+    ;; 3. Org-mode での見出しプレフィックス
+    (setf (alist-get 'org-mode gptel-prompt-prefix-alist) "* @user\n"
+          (alist-get 'org-mode gptel-response-prefix-alist) "** @assistant\n"))
+
+  (use-package gptel-commit
+    :straight (gptel-commit :type git :host github :repo "lakkiy/gptel-commit")
+    :after (gptel magit)
+    :bind (:map git-commit-mode-map
+                ("C-c g" . gptel-commit)))
+#+end_src
+
 * Magit
 
 #+begin_src emacs-lisp
