@@ -1310,7 +1310,7 @@ org-roam を html に変換して
               (when (string= "html" (f-ext f))
                 (let ((contents (f-read-text f 'utf-8)))
                   (f-write-text (s-replace-all
-                                 '(("../../Dropbox/org-roam/" . "")) contents)
+                                 '(("../../myspace/org-roam/" . "")) contents)
                                 'utf-8 f))))
             )
         (progn
@@ -1755,6 +1755,19 @@ org-mode の latex エクスポートの設定.
     :after citar embark
     :no-require
     :config (citar-embark-mode 1))
+
+  (use-package oc-csl-activate
+    :straight (oc-csl-activate
+               :type git
+               :host github
+               :repo "andras-simonyi/org-cite-csl-activate")
+    :after citar
+    :config
+    (setq org-cite-activate-processor 'csl-activate
+          org-cite-csl-activate-use-citar-cache t
+          org-cite-csl-activate-fallback-style "chicago-author-date.csl")
+    (add-hook 'org-mode-hook
+              (lambda () (cursor-sensor-mode 1))))
 
   (use-package all-the-icons
     :straight t
@@ -2758,282 +2771,36 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
 
 * Etc
 
+** 書誌情報ユーティリティ
+
+書誌関連の自作関数は `bibliography.el` に集約しています。実体は
+`~/repos/dotfiles/.emacs.d/lisp/bibliography.el` で、
+`~/.emacs.d/bibliography.el` からシンボリックリンクしています。旧名
+`bibtex-rekey.el` も互換用のシンボリックリンクとして残しています。
+
+- 引用の挿入は `C-c b`（Citar）。Org バッファ上の表示とエクスポートには、
+  上の Citar 設定にある Chicago author-date の CSL を使います。
+- Google Books から書誌を追加するには `C-c B`。タイトルまたは ISBN を検索し、
+  候補を選んで確認します。ISBN-10/13 と Google Books ID で重複を確認し、
+  出版社情報が取れない場合は手入力を求めます。追加後、Citar のノートを
+  開く／作ることもできます。
+- Citekey を整えるには、対象 `.bib` を `bibtex-mode` で開き、エントリ内に
+  point を置いて `M-x ks/bibtex-rekey-entry-at-point`。提案形式は
+  `surnameYEAR-short-title`（例: `kotani1997-measure-probability`）で、
+  衝突時は `-2`, `-3` を付けます。入力時にキーは編集できます。
+  `ks/bibtex-rekey-search-roots`（既定値: `~/myspace/org-roam` と
+  `~/myspace/snowfox.site/articles`）内の Org/TeX/Markdown 等から完全一致の
+  citekey を検索し、プレビューを見せてから更新します。更新先バッファは
+  自動保存しないので、確認後に `C-x s` で保存してください。
+  `crossref` など他の `.bib` 内の参照、検索対象外のファイル、citekey 名の
+  PDF シンボリックリンクは更新しません。
+- 既存の PDF リンク補助は `M-x ks-init-bib-pdf`。BibTeX バッファで citekey
+  の範囲を選んで実行し、`~/myspace/Book` の候補から PDF を選びます。
+  Helm と、リンク先ディレクトリ変数 `my-ref-pdfs` の設定が必要です。
+
 #+begin_src emacs-lisp
-  ;;; -*- lexical-binding: t; -*-
-
-  (require 'json)
-  (require 'url)
-  (require 'url-util)
-  (require 'subr-x)
-  (require 'seq)
-  (require 'parsebib)
-
-  (defvar ks/google-books-api-file
-    "/home/snowfox/Dropbox/dotfiles-secret/google-api.el"
-    "Emacs Lisp file that sets `google-books-api-key'.")
-
-  (defvar google-books-api-key nil
-    "Google Books API key, loaded from `ks/google-books-api-file'.")
-
-  (defvar ks/google-books-bibliography
-    "~/Dropbox/Bibliography/references.bib"
-    "BibTeX file to which selected Google Books records are appended.")
-
-  (defun ks/google-books--api-key ()
-    "Load the secret file and return `google-books-api-key'."
-    (unless (file-readable-p ks/google-books-api-file)
-      (user-error "Google Books API file not found: %s"
-                  ks/google-books-api-file))
-    ;; 信頼できる自分のローカル Emacs Lisp ファイルを読み込む。
-    (load ks/google-books-api-file nil t)
-    (unless (and (stringp google-books-api-key)
-                 (not (string-empty-p google-books-api-key)))
-      (user-error "No valid `google-books-api-key' in %s"
-                  ks/google-books-api-file))
-    google-books-api-key)
-
-  (defun ks/google-books--search (query)
-    "Search Google Books with QUERY and return the volume list."
-    (let* ((url (format "https://www.googleapis.com/books/v1/volumes?q=%s&maxResults=20&key=%s"
-                        (url-hexify-string query)
-                        (url-hexify-string (ks/google-books--api-key))))
-           (response (url-retrieve-synchronously url t t 20)))
-      (unless response
-        (user-error "Google Books API did not respond"))
-      (unwind-protect
-          (with-current-buffer response
-            (goto-char (point-min))
-            (unless (re-search-forward "\r?\n\r?\n" nil t)
-              (user-error "Could not find the Google Books API response body"))
-            (let* ((json (json-parse-buffer :object-type 'alist
-                                            :array-type 'list
-                                            :null-object nil
-                                            :false-object nil))
-                   (error-data (alist-get 'error json)))
-              (when error-data
-                (user-error "Google Books API error: %s"
-                            (or (alist-get 'message error-data)
-                                "unknown error")))
-              (alist-get 'items json)))
-        (kill-buffer response))))
-
-  (defun ks/google-books--display (item)
-    "Return a minibuffer label for Google Books ITEM."
-    (let* ((info (alist-get 'volumeInfo item))
-           (title (or (alist-get 'title info) "(タイトルなし)"))
-           (authors (alist-get 'authors info))
-           (author-text (if authors
-                            (string-join authors ", ")
-                          "著者不明"))
-           (publisher (or (alist-get 'publisher info) "出版社不明"))
-           (date (or (alist-get 'publishedDate info) "年不明"))
-           (isbn (or (ks/google-books--isbn info "ISBN_13")
-                     (ks/google-books--isbn info "ISBN_10")
-                     "ISBN不明"))
-           (id (or (alist-get 'id item) "")))
-      (format "%s — %s — %s, %s — %s [%s]"
-              title author-text publisher date isbn id)))
-
-  (defun ks/google-books--isbn (info type)
-    "Return TYPE ISBN from Google Books volume INFO, or nil."
-    (seq-some
-     (lambda (identifier)
-       (when (equal (alist-get 'type identifier) type)
-         (alist-get 'identifier identifier)))
-     (alist-get 'industryIdentifiers info)))
-
-  (defun ks/google-books--normalize-isbn (isbn)
-    "Return ISBN with punctuation and spaces removed."
-    (upcase (replace-regexp-in-string "[^0-9Xx]" "" (or isbn ""))))
-
-  (defun ks/google-books--isbn13-check-digit (first-twelve)
-    "Return the ISBN-13 check digit for FIRST-TWELVE digits."
-    (let ((sum 0))
-      (dotimes (i 12)
-        (setq sum (+ sum (* (- (aref first-twelve i) ?0)
-                            (if (= (% i 2) 0) 1 3)))))
-      (number-to-string (% (- 10 (% sum 10)) 10))))
-
-  (defun ks/google-books--isbn10-check-digit (first-nine)
-    "Return the ISBN-10 check digit for FIRST-NINE digits."
-    (let ((sum 0))
-      (dotimes (i 9)
-        (setq sum (+ sum (* (- (aref first-nine i) ?0) (- 10 i)))))
-      (let ((check (% (- 11 (% sum 11)) 11)))
-        (if (= check 10) "X" (number-to-string check)))))
-
-  (defun ks/google-books--isbn-equivalents (isbn)
-    "Return normalized ISBN plus its equivalent 10- or 13-digit form."
-    (let ((normalized (ks/google-books--normalize-isbn isbn)))
-      (cond
-       ((= (length normalized) 10)
-        (let ((first-twelve (concat "978" (substring normalized 0 9))))
-          (list normalized
-                (concat first-twelve
-                        (ks/google-books--isbn13-check-digit first-twelve)))))
-       ((and (= (length normalized) 13)
-             (string-prefix-p "978" normalized))
-        (let ((first-nine (substring normalized 3 12)))
-          (list normalized
-                (concat first-nine
-                        (ks/google-books--isbn10-check-digit first-nine)))))
-       ((= (length normalized) 13) (list normalized))
-       (t nil))))
-
-  (defconst ks/google-books-publisher-overrides
-    '(("9784627038394" . "森北出版")
-      ("4627038399" . "森北出版"))
-    "Publisher corrections keyed by normalized ISBN.")
-
-  (defun ks/google-books--duplicate-key (file isbns google-id)
-    "Return an existing citekey if FILE already contains one of ISBNS or GOOGLE-ID."
-    (let* ((entries (with-temp-buffer
-                      (insert-file-contents file)
-                      (car (parsebib-parse-bib-buffer :expand-strings t))))
-           (normalized-isbns (delete-dups
-                              (apply #'append
-                                     (mapcar #'ks/google-books--isbn-equivalents isbns))))
-           duplicate)
-      (maphash
-       (lambda (key entry)
-         (let* ((isbn-field (cdr (assoc-string "isbn" entry t)))
-                (existing-isbns (and isbn-field
-                                     (split-string isbn-field "[,;[:space:]]+" t)))
-                (url (cdr (assoc-string "url" entry t))))
-           (when (or (seq-some
-                      (lambda (existing-isbn)
-                        (seq-some (lambda (equivalent)
-                                    (member equivalent normalized-isbns))
-                                  (ks/google-books--isbn-equivalents existing-isbn)))
-                      existing-isbns)
-                     (and google-id url
-                          (string-match-p
-                           (format "[?&]id=%s\\(?:&\\|\\'\\)"
-                                   (regexp-quote google-id))
-                           url)))
-             (setq duplicate key))))
-       entries)
-      duplicate))
-
-  (defun ks/google-books--key-exists-p (file key)
-    "Return non-nil if BibTeX KEY already occurs in FILE."
-    (with-temp-buffer
-      (insert-file-contents file)
-      (goto-char (point-min))
-      (re-search-forward
-       (format "^[ \t]*@[[:alnum:]_-]+[ \t]*{[ \t]*%s[ \t]*,"
-               (regexp-quote key))
-       nil t)))
-
-  (defun ks/google-books-add-to-bibliography (query)
-    "Find a book by QUERY and append the selected Google Books result.
-  QUERY may be a title or a 10- or 13-digit ISBN."
-    (interactive "sBook title or ISBN: ")
-    (let* ((digits (replace-regexp-in-string "[^0-9Xx]" "" query))
-           (isbn-query-p (memq (length digits) '(10 13)))
-           (api-query (if isbn-query-p
-                          (concat "isbn:" digits)
-                        (concat "intitle:" query)))
-           (first-items (ks/google-books--search api-query))
-           ;; `intitle:' can be too strict for some catalog records;
-           ;; retry a title search without a field restriction.
-           (items (or first-items
-                      (and (not isbn-query-p)
-                           (progn
-                             (message "No intitle matches; retrying broader search...")
-                             (ks/google-books--search query)))))
-           (_ (unless items
-                (user-error "No Google Books results for: %s" query)))
-           (choices (mapcar (lambda (item)
-                              (cons (ks/google-books--display item) item))
-                            items))
-           (choice (completing-read "Google Books result: "
-                                    (mapcar #'car choices) nil t))
-           (item (cdr (assoc choice choices)))
-           (info (alist-get 'volumeInfo item))
-           (title (string-join
-                   (delq nil (list (alist-get 'title info)
-                                   (alist-get 'subtitle info)))
-                   ": "))
-           (authors (alist-get 'authors info))
-           (published (alist-get 'publishedDate info))
-           (year (and (stringp published)
-                      (string-match "\\`[0-9][0-9][0-9][0-9]" published)
-                      (match-string 0 published)))
-           (isbns (delq nil
-                        (list (ks/google-books--isbn info "ISBN_13")
-                              (ks/google-books--isbn info "ISBN_10"))))
-           (isbn (car isbns))
-           (url (alist-get 'infoLink info))
-           (google-id (alist-get 'id item))
-           (bibfile (expand-file-name ks/google-books-bibliography))
-           (duplicate-key (ks/google-books--duplicate-key
-                           bibfile isbns google-id))
-           (_ (when duplicate-key
-                (user-error "Duplicate book already exists as BibTeX key: %s"
-                            duplicate-key)))
-           (publisher
-            (or (let ((api-publisher (alist-get 'publisher info)))
-                  (and (stringp api-publisher)
-                       (not (string-empty-p (string-trim api-publisher)))
-                       (string-trim api-publisher)))
-                (let* ((fallback
-                        (seq-some
-                         (lambda (candidate)
-                           (cdr (assoc (ks/google-books--normalize-isbn candidate)
-                                       ks/google-books-publisher-overrides)))
-                         isbns))
-                       (manual
-                        (read-string
-                         (if fallback
-                             (format "Publisher (RET uses %s): " fallback)
-                           "Publisher required (empty cancels): ")
-                         nil nil fallback)))
-                  (or (and (not (string-empty-p manual)) manual)
-                      fallback
-                      (user-error "Publisher is required; import cancelled")))))
-           (default-key (if isbn
-                            (concat "isbn"
-                                    (ks/google-books--normalize-isbn isbn))
-                          (concat "gbooks-" google-id)))
-           (key (read-string "BibTeX key: " default-key))
-           (fields (delq nil
-                         (list (when authors
-                                 (cons "author" (string-join authors " and ")))
-                               (cons "title" title)
-                               (when publisher (cons "publisher" publisher))
-                               (when year (cons "year" year))
-                               (when isbn (cons "isbn" isbn))
-                               (when url (cons "url" url)))))
-           (entry (format "@book{%s,\n%s\n}"
-                          key
-                          (mapconcat (lambda (field)
-                                       (format "  %s = {%s}"
-                                               (car field) (cdr field)))
-                                     fields ",\n"))))
-      (unless (and (stringp title) (not (string-empty-p title)))
-        (user-error "Selected record has no title"))
-      (when (ks/google-books--key-exists-p bibfile key)
-        (user-error "BibTeX key already exists: %s" key))
-      (unless (yes-or-no-p
-               (format "Append %s (%s) to %s? "
-                       title (or year "year unknown") bibfile))
-        (user-error "Cancelled"))
-      (with-current-buffer (find-file-noselect bibfile)
-        (goto-char (point-max))
-        (insert "\n\n" entry "\n")
-        (save-buffer))
-      (message "Added %s to %s" key bibfile)
-      (when (yes-or-no-p (format "Create or open its Citar Org-roam note now? "))
-        (unless (fboundp 'citar-open-notes)
-          (user-error "Citar is unavailable; the BibTeX entry was added but no note was created"))
-        (citar-open-notes (list key)))))
-
-  (global-set-key (kbd "C-c B") #'ks/google-books-add-to-bibliography)
+  (load (expand-file-name "bibliography.el" user-emacs-directory) nil t)
 #+end_src
-
-#+RESULTS:
-: ks/google-books-add-to-bibliography
 
 
 #+BEGIN_SRC emacs-lisp
@@ -3177,41 +2944,6 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
     (let ((salt "k-sunako")
           (now (number-to-string (ts-unix (ts-now)))))
       (insert (s-left 5 (secure-hash 'sha512 (s-concat salt now))))))
-
-  (defun ks-make-bibtex-symbolic-link (bibkey path)
-    (let* ((default-directory my-ref-pdfs)
-           (target (f-relative path)))
-      (shell-command-to-string
-       (s-lex-format "ln -s \"${target}\" ${bibkey}.pdf"))))
-
-  (defun ks-get-books (title)
-    (let ((len (/ (length title) 2)))
-      (s-lines (shell-command-to-string
-                (s-lex-format "find ~/myspace/Book | agrep -E ${len} \"${title}\"")))))
-
-  (defun ks-get-bibtex-title (bibkey)
-    (let* ((key bibkey)
-           (hs (gethash key (parsebib-collect-entries)))
-           (value (cdr (assoc "title" hs)))
-           (title (s-chop-prefix "{" (s-chop-suffix "}" value)))
-           )
-      title))
-
-  (defun ks-get-path-of-book (title)
-    (let ((books (ks-get-books title)))
-      (helm :sources (helm-build-sync-source "books"
-                                             :candidates books
-                                             :fuzzy-match t)
-            :buffer "*helm books*")))
-
-  (defun ks-init-bib-pdf (start end)
-    (interactive "r")
-    (let* ((bibkey (buffer-substring-no-properties start end))
-           (title (ks-get-bibtex-title bibkey))
-           (path (ks-get-path-of-book title))
-           )
-      (ks-make-bibtex-symbolic-link bibkey path)))
-
 
   (defun join-lines () (interactive)
          (setq fill-column 100000)
