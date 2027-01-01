@@ -1527,8 +1527,9 @@ org-mode の latex エクスポートの設定.
      :host github :repo "l3kn/org-fc"
      :files (:defaults "awk" "demo.org"))
     :custom
-    (org-fc-directories '("~/myspace/flashcards"))
-    (org-fc-review-history-file "~/myspace/flashcards/org-fc-refviews.tsv")
+    ;; Keep this pilot scoped to the dedicated Org-roam cards folder.
+    (org-fc-directories '("~/myspace/org-roam/cards/"))
+    (org-fc-review-history-file "~/myspace/org-roam/cards/org-fc-refviews.tsv")
     :config
     (require 'org-fc-hydra))
 #+end_src
