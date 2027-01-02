@@ -69,7 +69,9 @@ ln -s bibliography.el bibtex-rekey.el
 ### 主な使い方
 
 - `C-c b` — Citar で引用を挿入します。Org バッファでの引用表示とエクスポートは CSL の設定に従います。
-- `C-c B` — Google Books をタイトルまたは ISBN で検索し、選んだ書誌情報を BibTeX に追加します。重複確認や出版社情報の確認を行います。
+- `C-c B` — Google Books をタイトルまたは ISBN で検索し、選んだ書誌情報を BibTeX に追加します。新規項目のcitekeyには `surnameYEAR-short-title`（例: `kotani1997-measure-probability`）を初期入力し、既存キーと衝突する場合は `-2`, `-3` を付けます。重複確認や出版社情報の確認も行います。
+- `C-c P` / `M-x ks/papers-add-to-bibliography-by-title` — 論文タイトルで Crossref / DataCite を検索します。候補を選んで不足項目を補い、citekey と BibTeX プレビューを確認してから追加します。候補がないときは別のタイトル・キーワードで再検索できます。PDF の添付と Org-roam ノートの作成／オープンは任意です。この方法は PDF 抽出や gptel に依存しません。
+- `M-x ks/bibtex-import-unregistered-papers` — `~/myspace/Papers` 以下を再帰的に走査し、書誌情報が未登録のPDFを取り込みます。先頭2ページを `pdftotext` で抽出します（OCRなし）。DOIがなければ、gptelで題名・著者・年・掲載誌などの検索ヒントを抽出するか確認します。許可した場合だけ、抽出テキストの最大12,000文字を設定済みのgptelプロバイダーへ送ります。gptelの出力はAPI検索・候補順位付けにのみ使い、BibTeXの確定値にはしません。Crossref / DataCiteを検索し、DataCiteでは題名フィールドも検索、候補は題名・著者・年・掲載誌の一致度で並べます。gptelを使わない／失敗した場合は通常のテキスト検索へ戻ります。候補とBibTeXプレビューを確認して追加し、不足情報は必要に応じて入力します。PDF絶対パスは `file` 欄に記録し、既存PDF・DOI・同一タイトルと第一著者の重複を防ぎます。追加後はOrg-roamノードを開く／作成するか確認します。`pdftotext` とネットワーク接続が必要です。設定は `ks/papers-use-gptel-for-metadata` で切り替えられます。
 - `M-x ks/bibtex-rekey-entry-at-point` — `bibtex-mode` の `.bib` バッファでエントリ内に point を置いて実行します。citekey と参照箇所のプレビューを確認した後に更新し、変更バッファは自動保存しません。確認してから `C-x s` で保存してください。
 - `M-x ks-init-bib-pdf` — 既存の PDF リンク補助です。Helm と `my-ref-pdfs` の設定が必要です。
 

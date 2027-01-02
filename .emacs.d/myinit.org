@@ -2782,9 +2782,17 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
 - 引用の挿入は `C-c b`（Citar）。Org バッファ上の表示とエクスポートには、
   上の Citar 設定にある Chicago author-date の CSL を使います。
 - Google Books から書誌を追加するには `C-c B`。タイトルまたは ISBN を検索し、
-  候補を選んで確認します。ISBN-10/13 と Google Books ID で重複を確認し、
-  出版社情報が取れない場合は手入力を求めます。追加後、Citar のノートを
-  開く／作ることもできます。
+  候補を選んで確認します。新規項目には `surnameYEAR-short-title`（例:
+  `kotani1997-measure-probability`）形式のcitekeyを初期入力し、既存キーと
+  衝突した場合は `-2`, `-3` を付けます。キーは確定前に編集できます。
+  ISBN-10/13 と Google Books ID で重複を確認し、出版社情報が取れない場合は
+  手入力を求めます。追加後、Citar のノートを開く／作ることもできます。
+- 論文の書誌情報をタイトルから追加するには `C-c P` または
+  `M-x ks/papers-add-to-bibliography-by-title`。入力したタイトルで Crossref / DataCite
+  を検索し、候補を選んで不足項目を補います。候補がない場合は別の題名・キーワードで
+  再検索できます。citekey と BibTeX のプレビューを確認し、明示的に確認してから
+  `references.bib` に追加します。PDF の添付と Org-roam ノートの作成／オープンは任意です。
+  この方法は PDF 抽出や gptel に依存しません。
 - Citekey を整えるには、対象 `.bib` を `bibtex-mode` で開き、エントリ内に
   point を置いて `M-x ks/bibtex-rekey-entry-at-point`。提案形式は
   `surnameYEAR-short-title`（例: `kotani1997-measure-probability`）で、
@@ -2795,6 +2803,19 @@ TypeScript 7 を LSP サーバーとして使うとき、lsp-mode との間で ~
   自動保存しないので、確認後に `C-x s` で保存してください。
   `crossref` など他の `.bib` 内の参照、検索対象外のファイル、citekey 名の
   PDF シンボリックリンクは更新しません。
+- `M-x ks/bibtex-import-unregistered-papers` は `~/myspace/Papers` 以下を再帰的に
+  調べ、書誌情報が未登録の PDF を `references.bib` に取り込みます。先頭 2 ページを
+  `pdftotext` で読みます（OCR は実行しません）。DOI がなければ、gptel で題名・著者・年・
+  掲載誌などの検索ヒントを抽出するか確認します。許可した場合だけ、抽出テキストの最大
+  12,000 文字を設定済みの gptel プロバイダーへ送ります。gptel の情報は API 検索と候補の
+  順位付けにだけ使い、BibTeX の確定値にはしません。Crossref / DataCite を検索し、DataCite
+  では題名フィールドも検索、候補は題名・著者・年・掲載誌の一致度で並べます。gptel を
+  使わない／失敗した場合は通常のテキスト検索へ戻ります。API 候補と citekey、BibTeX 項目の
+  プレビューを確認してから追加します。API にない巻号・ページなどは必要に応じて入力でき、
+  PDF の絶対パスは `file` 欄に記録します。既存の DOI または同一タイトル・第一著者の項目が
+  見つかった場合は重複追加せずスキップします。追加後は Org-roam ノードを開く／作成するか
+  毎回確認します。`pdftotext` とネットワーク接続が必要です。設定は
+  `ks/papers-use-gptel-for-metadata` で切り替えられます。
 - 既存の PDF リンク補助は `M-x ks-init-bib-pdf`。BibTeX バッファで citekey
   の範囲を選んで実行し、`~/myspace/Book` の候補から PDF を選びます。
   Helm と、リンク先ディレクトリ変数 `my-ref-pdfs` の設定が必要です。
